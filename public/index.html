@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetGuaipeca · Atendente virtual</title>
+<style>
+  :root { --verde: #2E8B6E; --verde-claro: #E3F2EC; --escuro: #1D2B27; --fundo: #F6F8F7; --vermelho: #C0392B; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--fundo); color: var(--escuro); }
+  header { background: var(--verde); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 21px; }
+  header small { display: block; font-weight: 400; opacity: .9; }
+  header button { background: #fff; color: var(--verde); }
+  main { max-width: 780px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+  #alerta { display: none; background: var(--vermelho); color: #fff; padding: 14px 16px; border-radius: 12px; font-weight: 700; }
+  #conversa { display: flex; flex-direction: column; gap: 12px; min-height: 280px; }
+  .msg { padding: 12px 16px; border-radius: 14px; max-width: 85%; line-height: 1.45; white-space: pre-wrap; }
+  .eu { align-self: flex-end; background: var(--verde); color: #fff; }
+  .ia { align-self: flex-start; background: #fff; border: 1px solid #dde5e2; }
+  .etiquetas { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  .tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--escuro); color: #fff; }
+  .tag.alta { background: var(--vermelho); }
+  .tag.media { background: #D68910; }
+  .tag.pet { background: var(--verde-claro); color: var(--verde); }
+  .resumo { font-size: 13px; color: #5c6b67; margin-bottom: 6px; }
+  .rodape { font-size: 12px; color: #7d8a86; margin-top: 8px; border-top: 1px dashed #dde5e2; padding-top: 6px; }
+  .exemplos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .exemplos button { background: var(--verde-claro); color: var(--verde); font-weight: 600; font-size: 13px; padding: 6px 10px; }
+  form { display: flex; gap: 8px; }
+  textarea { flex: 1; padding: 12px; font: inherit; border: 2px solid var(--escuro); border-radius: 10px; resize: vertical; }
+  button { padding: 0 20px; font: inherit; font-weight: 700; border: 0; border-radius: 10px; background: var(--escuro); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  #medidor { font-size: 13px; color: #5c6b67; }
+  #barra { height: 6px; background: #dde5e2; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  #barra div { height: 100%; width: 0; background: var(--verde); transition: width .3s; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Clínica PetGuaipeca<small>Atendente virtual · emergência 24h: (53) 99999-0000</small></h1>
+  <button id="nova" type="button">Nova conversa</button>
+</header>
+<main>
+  <div id="alerta"></div>
+  <div id="conversa">
+    <div class="msg ia">Olá! Sou a atendente virtual da PetGuaipeca. Conte o que o seu cão ou gato precisa: vacinas, consultas, banho e tosa, valores... Em emergência, ligue para o plantão.</div>
+  </div>
+  <div class="exemplos">
+    <button type="button">Quando vacinar meu filhote de gato?</button>
+    <button type="button">Quanto custa o banho de um cão grande?</button>
+    <button type="button">A Mel comeu chumbinho!</button>
+  </div>
+  <form id="form">
+    <textarea id="texto" rows="2" maxlength="600" placeholder="Ex.: meu cachorro Thor está com coceira" required></textarea>
+    <button id="enviar">Enviar</button>
+  </form>
+  <div id="medidor">Tokens nesta conversa: 0<div id="barra"><div></div></div></div>
+</main>
+<script>
+  let sessao = crypto.randomUUID();
+  const conversa = document.getElementById("conversa");
+  const form = document.getElementById("form");
+  const campo = document.getElementById("texto");
+  const botao = document.getElementById("enviar");
+  const alerta = document.getElementById("alerta");
+  const medidor = document.getElementById("medidor");
+  const saudacao = conversa.innerHTML;
+
+  const NOMES = { cao: "cão", gato: "gato", outra: "outra espécie", banho_tosa: "banho e tosa",
+                  emergencia: "emergência", preco: "preço", media: "média" };
+  const nome = (v) => NOMES[v] ?? v;
+
+  function adicionar(classe, texto) {
+    const div = document.createElement("div");
+    div.className = "msg " + classe;
+    div.textContent = texto;
+    conversa.appendChild(div);
+    div.scrollIntoView({ behavior: "smooth" });
+    return div;
+  }
+
+  function tag(texto, extra = "") {
+    const span = document.createElement("span");
+    span.className = "tag " + extra;
+    span.textContent = texto;
+    return span;
+  }
+
+  function atualizarMedidor(t) {
+    medidor.firstChild.textContent = `Tokens nesta conversa: ${t.conversa} de ${t.limite}`;
+    medidor.querySelector("#barra div").style.width = Math.min(100, (100 * t.conversa) / t.limite) + "%";
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const texto = campo.value.trim();
+    if (!texto) return;
+    adicionar("eu", texto);
+    campo.value = "";
+    botao.disabled = true;
+    const aguarde = adicionar("ia", "pensando...");
+
+    try {
+      const r = await fetch("/api/mensagem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessao, texto }),
+      });
+      const dados = await r.json();
+      aguarde.textContent = "";
+      if (!r.ok) { aguarde.textContent = dados.erro; return; }
+
+      const { tipo, urgencia, especie, resumo } = dados.triagem;
+      const etiquetas = document.createElement("div");
+      etiquetas.className = "etiquetas";
+      etiquetas.append(tag(nome(tipo)), tag("urgência " + nome(urgencia), urgencia));
+      if (especie !== "nao_informada") etiquetas.append(tag(nome(especie), "pet"));
+      if (dados.ficha.atual?.nome) etiquetas.append(tag("🐾 " + dados.ficha.atual.nome, "pet"));
+
+      const linhaResumo = document.createElement("div");
+      linhaResumo.className = "resumo";
+      linhaResumo.textContent = resumo;
+
+      const corpo = document.createElement("div");
+      corpo.textContent = dados.resposta;
+
+      const rodape = document.createElement("div");
+      rodape.className = "rodape";
+      rodape.textContent = `Base consultada: ${dados.fontes.join(", ")} · ${dados.tokens.mensagem} tokens`;
+
+      aguarde.append(etiquetas, linhaResumo, corpo, rodape);
+
+      if (dados.alerta) {
+        alerta.textContent = dados.alerta;
+        alerta.style.display = "block";
+      }
+      atualizarMedidor(dados.tokens);
+    } catch {
+      aguarde.textContent = "Servidor fora do ar? Em emergência, ligue (53) 99999-0000.";
+    } finally {
+      botao.disabled = false;
+      campo.focus();
+    }
+  });
+
+  campo.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+
+  // Botões de exemplo preenchem o campo e enviam
+  document.querySelectorAll(".exemplos button").forEach((b) =>
+    b.addEventListener("click", () => { campo.value = b.textContent; form.requestSubmit(); })
+  );
+
+  // Nova conversa = nova sessão no servidor (memória e contador de tokens zerados)
+  document.getElementById("nova").addEventListener("click", () => {
+    sessao = crypto.randomUUID();
+    conversa.innerHTML = saudacao;
+    alerta.style.display = "none";
+    atualizarMedidor({ conversa: 0, limite: 15000 });
+  });
+</script>
+</body>
+</html>
