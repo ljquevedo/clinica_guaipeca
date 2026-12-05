@@ -1,0 +1,14 @@
+{
+  "name": "clinica-vet-llm",
+  "version": "1.0.0",
+  "description": "Trabalho final de FIA: atendente virtual de uma clínica veterinária com LLM (OpenRouter ou Ollama)",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "teste": "node --env-file=.env testes.js",
+    "teste:offline": "node testes.js --offline"
+  },
+  "engines": {
+    "node": ">=20.6"
+  }
+}
