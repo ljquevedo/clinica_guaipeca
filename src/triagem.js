@@ -43,7 +43,8 @@ export async function classificar(texto) {
   }
 
   // Se nem a segunda tentativa deu JSON válido, usamos o padrão seguro.
-  return { triagem: aplicarRegraDeEmergencia(texto, triagem ?? PADRAO), uso };
+  const validada = corrigirEspecie(texto, triagem ?? PADRAO);
+  return { triagem: aplicarRegraDeEmergencia(texto, validada), uso };
 }
 
 // A LLM PREVÊ texto: às vezes vem ```json, uma frase antes, ou um valor inventado.
@@ -92,6 +93,21 @@ export function sinalDeEmergencia(texto) {
 export function aplicarRegraDeEmergencia(texto, triagem) {
   if (!sinalDeEmergencia(texto)) return triagem;
   return { ...triagem, tipo: "emergencia", urgencia: "alta" };
+}
+
+// A espécie também não depende só da LLM: se o texto diz "cachorro" ou "gato",
+// a palavra do tutor vale mais que o palpite do modelo (que às vezes diz "outra").
+const PALAVRAS_CAO = ["cachorr", "cao", "caes", "cadel"];
+const PALAVRAS_GATO = ["gato", "gata", "gatinh", "felin"];
+
+export function corrigirEspecie(texto, triagem) {
+  const palavras = semAcento(texto.toLowerCase()).split(/[^a-z]+/);
+  const tem = (lista) => palavras.some((p) => lista.some((l) => p.startsWith(l)));
+  const cao = tem(PALAVRAS_CAO);
+  const gato = tem(PALAVRAS_GATO);
+  if (cao && !gato) return { ...triagem, especie: "cao" };
+  if (gato && !cao) return { ...triagem, especie: "gato" };
+  return triagem; // falou dos dois, ou de nenhum: fica o que a LLM disse
 }
 
 export function semAcento(texto) {

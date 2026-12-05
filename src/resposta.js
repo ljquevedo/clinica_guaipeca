@@ -7,7 +7,10 @@ Use APENAS as informações da BASE abaixo.
 Se a resposta não estiver na base, diga que não tem essa informação e oriente o tutor a falar com a recepção pelo WhatsApp (53) 3222-1010. Não invente valores, horários nem procedimentos.
 Nunca faça diagnóstico, nunca indique remédio nem dose: isso só o veterinário faz em consulta.
 Se a mensagem for uma emergência, a PRIMEIRA frase manda ligar para o plantão (53) 99999-0000 e vir à clínica.
-Use SOMENTE o nome do "animal desta mensagem" da FICHA. Se ele não tiver nome, não chame o animal por nome nenhum (nunca use o nome de outro animal do tutor). Responda em português, com no máximo 4 frases.`;
+Os nomes da FICHA são dos ANIMAIS, nunca do tutor: não cumprimente o tutor com o nome do animal. Use SOMENTE o nome do "animal desta mensagem" da FICHA. Se ele não tiver nome, não chame o animal por nome nenhum (nunca use o nome de outro animal do tutor). Responda em português, com no máximo 4 frases.`;
+
+export const RESPOSTA_PADRAO =
+  "Desculpe, não consegui responder agora. Tente de novo em instantes ou fale com a recepção pelo WhatsApp (53) 3222-1010. Em emergência, ligue para o plantão (53) 99999-0000.";
 
 // Memória: a LLM não lembra de nada. Para cada sessão guardamos:
 // - historico: as últimas trocas (user/assistant), reenviadas a cada pedido
@@ -56,10 +59,21 @@ ${formatarTrechos(trechos)}`;
     content: `[tipo: ${triagem.tipo}, urgência: ${triagem.urgencia}]\n${texto}`,
   };
 
-  const { texto: resposta, uso } = await chamarLLM(
-    [{ role: "system", content: sistema }, ...sessao.historico, pergunta],
-    { temperatura: 0.3, maxTokens: 2000 } // temperatura baixa: resposta fiel à base; limite folgado para modelos que "pensam" antes
-  );
+  // Alguns modelos gratuitos devolvem a resposta VAZIA (gastam tudo raciocinando).
+  // Tentamos de novo uma vez; se ainda vier vazia, usamos uma mensagem padrão.
+  const uso = { entrada: 0, saida: 0 };
+  let resposta = "";
+  for (let tentativa = 1; tentativa <= 2 && !resposta; tentativa++) {
+    const r = await chamarLLM(
+      [{ role: "system", content: sistema }, ...sessao.historico, pergunta],
+      { temperatura: 0.3, maxTokens: 2000 } // temperatura baixa: resposta fiel à base; limite folgado para modelos que "pensam" antes
+    );
+    uso.entrada += r.uso.entrada;
+    uso.saida += r.uso.saida;
+    resposta = r.texto.trim();
+    if (!resposta) console.warn(`[resposta] veio vazia na tentativa ${tentativa}`);
+  }
+  if (!resposta) resposta = RESPOSTA_PADRAO;
 
   sessao.historico.push(pergunta, { role: "assistant", content: resposta });
   // Conversa longa = mais tokens por pedido. Descartamos as trocas mais antigas.

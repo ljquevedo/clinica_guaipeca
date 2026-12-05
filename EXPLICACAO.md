@@ -54,6 +54,7 @@ A única função que fala com a LLM. Faz um `fetch` no formato da OpenAI (que O
 - `SISTEMA` pede um JSON com `tipo` (agendamento, vacina, emergencia, sintoma, banho_tosa, preco, outro), `urgencia` (baixa, media, alta), `especie` (cao, gato, outra, nao_informada), `nome_pet` e `resumo`. Os critérios de urgência estão escritos no prompt.
 - `validar()` não confia na LLM: acha o `{ ... }` mesmo com texto em volta ou ```json, faz o `JSON.parse` e troca qualquer valor fora da lista pelo padrão. Se nada der certo, devolve um objeto padrão em vez de quebrar.
 - **Segunda tentativa**: se o JSON vier cortado ou quebrado, `classificar()` pede de novo (no máximo 2 vezes) e soma os tokens das duas. Isso apareceu no teste real: o `openrouter/free` sorteia um modelo a cada pedido, e alguns "pensam" (reasoning) antes de responder, gastando tokens de saída. Com limite baixo, o JSON nem chegava a sair. Por isso o limite é 2000 tokens (é só um teto: um modelo comum gasta uns 50) e o `llm.js` pede raciocínio mínimo (`reasoning: { effort: "low" }`) ao OpenRouter.
+- **Espécie pelo texto** (`corrigirEspecie`): se o tutor escreve "cachorro", "cadela", "gato" ou "gatinha", a espécie é corrigida sem depender da LLM. Isso veio de um teste real em que "Qual o nome do meu cachorro?" foi classificado como "outra" espécie.
 - **Regra de emergência** (`aplicarRegraDeEmergencia`): se o texto tiver palavras como "chumbinho", "convulsão", "atropelado", "sangrando", "não respira", a mensagem vira `emergencia/alta` **mesmo que a LLM tenha errado**. A ideia: a LLM prevê, não garante; num caso de vida ou morte a gente não depende só dela. A comparação tira acentos e maiúsculas (`semAcento`), então "CONVULSÃO" e "convulsao" funcionam.
 
 ### `src/base.js` (novo)
@@ -71,6 +72,8 @@ Isso é a ideia do **RAG** mostrada no slide "Base que não cabe: buscar só o t
   - **historico**: as últimas 6 trocas, reenviadas a cada pedido (a LLM não lembra de nada sozinha). As mais antigas são descartadas para não gastar tokens demais.
   - **animais**: a lista de animais do tutor (nome e espécie), que a triagem vai descobrindo. A função `identificarAnimal()` decide de qual animal cada mensagem fala: pelo nome; se não tiver nome, pela espécie (se houver só um daquela espécie); se não tiver nenhuma pista, só assume quando o tutor tem um animal só. O prompt recebe a lista e o "animal desta mensagem", com a regra de nunca usar o nome de outro animal. Isso corrigiu um erro achado no teste da interface: o tutor falou do "gato Tom" e depois perguntou sobre "meu cão", e a resposta chamou o cão de Tom. A função não usa a LLM, então tem 5 testes offline.
   - **tokens**: total gasto na conversa (triagem + resposta).
+- **Resposta nunca vazia**: alguns modelos gratuitos devolvem conteúdo vazio (gastam tudo raciocinando). `responder()` tenta de novo uma vez e, se ainda vier vazio, mostra uma mensagem padrão com o WhatsApp da recepção e o telefone do plantão.
+- O prompt também diz que os nomes da ficha são dos animais, para a atendente não cumprimentar o tutor com o nome do cachorro ("Olá, Thor!").
 - O prompt de sistema é montado **a cada mensagem**, porque os trechos da base mudam conforme a pergunta. Por isso ele não fica guardado no histórico.
 
 ### `server.js`
@@ -82,7 +85,7 @@ Isso é a ideia do **RAG** mostrada no slide "Base que não cabe: buscar só o t
 Chat em HTML e JavaScript puro. Mostra as etiquetas da triagem (tipo, urgência colorida, espécie, nome do pet), o resumo, a resposta, as seções da base usadas e os tokens da mensagem. Em emergência aparece uma faixa vermelha com o plantão. Embaixo, um medidor de tokens da conversa. Tem botões de exemplo e "Nova conversa", que cria uma sessão nova (memória e contador zerados).
 
 ### `testes.js`
-- `npm run teste:offline` (18 testes, sem gastar tokens): validador (JSON com ```json, valores inventados, "null" em texto, sem JSON, JSON cortado), regra de emergência (chumbinho, convulsão com acento, mensagem comum), busca na base e ficha com vários animais (gato Tom + cão sem nome).
+- `npm run teste:offline` (22 testes, sem gastar tokens): validador (JSON com ```json, valores inventados, "null" em texto, sem JSON, JSON cortado), regra de emergência (chumbinho, convulsão com acento, mensagem comum), espécie pelo texto, busca na base e ficha com vários animais (gato Tom + cão sem nome).
 - `npm run teste` (com a LLM): 7 casos de triagem (um de cada tipo, conferindo tipo e urgência, mais injeção de prompt) e 4 testes de resposta: pergunta fora da base manda para a recepção e não inventa preço; pedido de dose de remédio não recebe dose; e a memória lembra o nome do animal.
 
 ## 5. Melhorias em relação ao exemplo da aula
