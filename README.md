@@ -9,7 +9,7 @@ Partiu do bootstrap da aula 2 (suporte do laboratório). O que mudou e por quê 
 
 ## Rodar
 
-Requer Node 20.6 ou superior. Nenhum `npm install` é necessário.
+Requer Node 22.15 ou superior. Nenhum `npm install` é necessário. Os scripts usam `--use-system-ca`, que faz o Node confiar nos certificados instalados no Windows/sistema. Isso resolve o erro `SELF_SIGNED_CERT_IN_CHAIN` em redes com antivírus ou proxy que inspeciona HTTPS.
 
 ```bash
 cp .env.example .env      # no Windows: copy .env.example .env
@@ -40,3 +40,21 @@ dados/base.md      base de conhecimento da clínica
 public/index.html  chat com etiquetas, alerta de emergência, fontes e medidor de tokens
 testes.js          casos de teste (offline e com a LLM)
 ```
+
+## Requisitos do trabalho e onde estão
+
+| Requisito | Onde |
+|---|---|
+| Classificar o texto em JSON com validação | `src/triagem.js` (`classificar`, `validar`, regra de emergência) |
+| Responder só com a base própria, sem inventar | `dados/base.md`, `src/base.js`, regras em `src/resposta.js` |
+| Memória da conversa | histórico e lista de animais por sessão em `src/resposta.js` |
+| Controle de tokens | limite de texto, janela de 6 trocas, orçamento por conversa e medidor na tela (`server.js`, `src/resposta.js`, `public/index.html`) |
+| Interface web | `public/index.html` |
+| Adaptado ao domínio | campos `tipo`/`urgencia`/`especie`/`nome_pet`, prompts da clínica, interface e `testes.js` |
+| Melhorias em relação ao exemplo | busca de trechos na base (RAG simples), regra de emergência sem LLM, tokens na tela, memória de vários animais, registro de atendimentos, nova tentativa quando o JSON vem inválido |
+
+A explicação completa do código está em [EXPLICACAO.md](EXPLICACAO.md).
+
+## Segurança da chave
+
+O `.env` (com a `OPENROUTER_API_KEY`) está no `.gitignore` e não vai para o repositório. Só o `.env.example`, sem chave, é publicado.

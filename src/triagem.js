@@ -34,7 +34,7 @@ export async function classificar(texto) {
         { role: "system", content: SISTEMA },
         { role: "user", content: texto },
       ],
-      { temperatura: 0, maxTokens: 1000 } // temperatura 0: queremos sempre a mesma classificação
+      { temperatura: 0, maxTokens: 2000 } // temperatura 0: queremos sempre a mesma classificação
     );
     uso.entrada += resultado.uso.entrada; // a tentativa extra também gasta tokens: somamos
     uso.saida += resultado.uso.saida;

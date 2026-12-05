@@ -4,11 +4,11 @@
   "description": "Trabalho final de FIA: atendente virtual de uma clínica veterinária com LLM (OpenRouter ou Ollama)",
   "type": "module",
   "scripts": {
-    "start": "node --env-file=.env server.js",
-    "teste": "node --env-file=.env testes.js",
+    "start": "node --use-system-ca --env-file=.env server.js",
+    "teste": "node --use-system-ca --env-file=.env testes.js",
     "teste:offline": "node testes.js --offline"
   },
   "engines": {
-    "node": ">=20.6"
+    "node": ">=22.15"
   }
 }

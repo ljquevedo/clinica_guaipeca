@@ -58,7 +58,7 @@ ${formatarTrechos(trechos)}`;
 
   const { texto: resposta, uso } = await chamarLLM(
     [{ role: "system", content: sistema }, ...sessao.historico, pergunta],
-    { temperatura: 0.3, maxTokens: 1200 } // temperatura baixa: resposta fiel à base; limite folgado para modelos que "pensam" antes
+    { temperatura: 0.3, maxTokens: 2000 } // temperatura baixa: resposta fiel à base; limite folgado para modelos que "pensam" antes
   );
 
   sessao.historico.push(pergunta, { role: "assistant", content: resposta });

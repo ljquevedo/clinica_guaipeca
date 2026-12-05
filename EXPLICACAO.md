@@ -47,12 +47,13 @@ A única função que fala com a LLM. Faz um `fetch` no formato da OpenAI (que O
 - **devolve `{ texto, uso }`**: os tokens voltam para quem chamou, para o servidor somar e mostrar na tela;
 - **tenta de novo uma vez se vier 429** (limite dos modelos gratuitos), esperando 3 segundos;
 - **timeout de 60 s**, para o usuário não ficar esperando para sempre;
+- **pede raciocínio mínimo** (`reasoning: { effort: "low" }`) quando o endereço é o OpenRouter, para os modelos "pensantes" não gastarem todo o limite antes de responder (o Ollama não recebe esse campo);
 - **avisa no terminal quando a resposta foi cortada** pelo `max_tokens` (`finish_reason: "length"`).
 
 ### `src/triagem.js`
 - `SISTEMA` pede um JSON com `tipo` (agendamento, vacina, emergencia, sintoma, banho_tosa, preco, outro), `urgencia` (baixa, media, alta), `especie` (cao, gato, outra, nao_informada), `nome_pet` e `resumo`. Os critérios de urgência estão escritos no prompt.
 - `validar()` não confia na LLM: acha o `{ ... }` mesmo com texto em volta ou ```json, faz o `JSON.parse` e troca qualquer valor fora da lista pelo padrão. Se nada der certo, devolve um objeto padrão em vez de quebrar.
-- **Segunda tentativa**: se o JSON vier cortado ou quebrado, `classificar()` pede de novo (no máximo 2 vezes) e soma os tokens das duas. Isso apareceu no teste real: o `openrouter/free` às vezes sorteia um modelo que "pensa" (reasoning) antes de responder, e esse raciocínio gasta tokens de saída. Com limite de 150 tokens, o JSON nem chegava a sair. O limite foi para 1000 na triagem e 1200 na resposta: é só um teto, e um modelo comum continua gastando poucos tokens.
+- **Segunda tentativa**: se o JSON vier cortado ou quebrado, `classificar()` pede de novo (no máximo 2 vezes) e soma os tokens das duas. Isso apareceu no teste real: o `openrouter/free` sorteia um modelo a cada pedido, e alguns "pensam" (reasoning) antes de responder, gastando tokens de saída. Com limite baixo, o JSON nem chegava a sair. Por isso o limite é 2000 tokens (é só um teto: um modelo comum gasta uns 50) e o `llm.js` pede raciocínio mínimo (`reasoning: { effort: "low" }`) ao OpenRouter.
 - **Regra de emergência** (`aplicarRegraDeEmergencia`): se o texto tiver palavras como "chumbinho", "convulsão", "atropelado", "sangrando", "não respira", a mensagem vira `emergencia/alta` **mesmo que a LLM tenha errado**. A ideia: a LLM prevê, não garante; num caso de vida ou morte a gente não depende só dela. A comparação tira acentos e maiúsculas (`semAcento`), então "CONVULSÃO" e "convulsao" funcionam.
 
 ### `src/base.js` (novo)
@@ -102,5 +103,6 @@ Chat em HTML e JavaScript puro. Mostra as etiquetas da triagem (tipo, urgência 
 - **Por que não mandar a base inteira?** Cada mensagem reenvia o prompt de sistema; base inteira = mais tokens a cada volta e um limite de tamanho. A busca manda só o necessário.
 - **Qual a limitação da busca por palavras?** Ela não entende sinônimos ("castrar" vs. "esterilizar"). A evolução seria usar embeddings (busca por significado).
 - **Como a memória funciona?** O servidor guarda o histórico num `Map` por sessão e reenvia a cada pedido. Fica em memória: se o servidor reiniciar, as conversas somem.
-- **Por que um teste falhava com o modelo real?** Os modelos gratuitos variam a cada pedido e alguns raciocinam antes de responder, o que estourava o `max_tokens`. A correção foi subir o limite, tentar de novo quando o JSON é inválido e avisar no terminal quando a resposta é cortada. Fixar um modelo no `.env` também deixa o resultado mais estável.
+- **Por que um teste falhava com o modelo real?** Os modelos gratuitos variam a cada pedido e alguns raciocinam antes de responder, o que estourava o `max_tokens`. A correção foi pedir raciocínio mínimo, subir o limite para 2000, tentar de novo quando o JSON é inválido e avisar no terminal quando a resposta é cortada. Fixar um modelo no `.env` também deixa o resultado mais estável.
+- **O que é o `--use-system-ca` no `package.json`?** Faz o Node usar os certificados do sistema operacional. Sem ele, em algumas redes (antivírus ou proxy que inspeciona HTTPS) o `fetch` falha com `SELF_SIGNED_CERT_IN_CHAIN`.
 - **Como trocar para o Ollama?** Só o `.env` (`LLM_URL` e `LLM_MODELO`); o código não muda.

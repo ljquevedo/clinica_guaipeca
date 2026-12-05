@@ -7,12 +7,19 @@ const CHAVE = process.env.OPENROUTER_API_KEY ?? "";
 // Devolve { texto, uso } — o uso de tokens volta para quem chamou,
 // assim o servidor pode somar e mostrar na interface (melhoria em relação ao exemplo).
 export async function chamarLLM(mensagens, { temperatura = 0.7, maxTokens = 400 } = {}) {
-  const corpo = JSON.stringify({
+  const pedido = {
     model: MODELO,
     messages: mensagens,
     temperature: temperatura,
     max_tokens: maxTokens,
-  });
+  };
+  // Modelos gratuitos "pensantes" (reasoning) gastam tokens raciocinando antes da resposta
+  // e às vezes esgotam o max_tokens sem entregar nada. No OpenRouter pedimos o mínimo
+  // de raciocínio ("low"). O Ollama não conhece esse campo, por isso só vai para o OpenRouter.
+  if (URL.includes("openrouter")) {
+    pedido.reasoning = { effort: "low" };
+  }
+  const corpo = JSON.stringify(pedido);
 
   // Modelos gratuitos às vezes respondem 429 (muitos pedidos). Tentamos de novo uma vez.
   let r;
